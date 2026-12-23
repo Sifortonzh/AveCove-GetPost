@@ -20,6 +20,8 @@ const view = ref<'board' | 'list' | 'markdown'>('board')
 const filter = ref<SubjectCode | ''>('')
 const markdown = ref('')
 const markdownError = ref('')
+const markdownLoading = ref(false)
+let markdownRequest = 0
 const today = ref(shanghaiDay())
 const theme = ref(localStorage.getItem('gopost-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
 const dialog = ref<HTMLDialogElement>()
@@ -98,7 +100,7 @@ async function login() {
   finally { busy.value = false }
 }
 async function logout() {
-  try { await api('/logout', { method: 'POST' }); tasks.value = []; markdown.value = ''; authenticated.value = false }
+  try { await api('/logout', { method: 'POST' }); tasks.value = []; markdown.value = ''; markdownRequest++; markdownLoading.value = false; authenticated.value = false }
   catch (e) { error.value = message(e) }
 }
 function openEditor(task?: Task, code?: SubjectCode) {
@@ -151,13 +153,21 @@ async function history() {
   catch (e) { editorError.value = message(e) }
 }
 async function refreshMarkdown() {
+  const request = ++markdownRequest
   markdownError.value = ''
-  try { markdown.value = await api<string>('/exports/tasks.md' + (filter.value ? '?subject=' + filter.value : '')) }
-  catch (e) { markdown.value = ''; markdownError.value = message(e) }
+  markdownLoading.value = true
+  try {
+    const content = await api<string>('/exports/tasks.md' + (filter.value ? '?subject=' + filter.value : ''))
+    if (request === markdownRequest) markdown.value = content
+  } catch (e) {
+    if (request === markdownRequest) { markdown.value = ''; markdownError.value = message(e) }
+  } finally {
+    if (request === markdownRequest) markdownLoading.value = false
+  }
 }
 async function download() {
   await refreshMarkdown()
-  if (markdownError.value) return
+  if (markdownError.value || markdownLoading.value) return
   const url = URL.createObjectURL(new Blob([markdown.value], { type: 'text/markdown;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
@@ -239,9 +249,9 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
           <div v-if="!visibleTasks.length" class="empty compact">暂无任务</div>
         </div>
         <section v-else class="panel markdown-panel">
-          <div class="section-heading"><h2>Markdown</h2><button class="button secondary" @click="download">下载 .md</button></div>
+          <div class="section-heading"><h2>Markdown</h2><button class="button secondary" :disabled="markdownLoading" @click="download">下载 .md</button></div>
           <div v-if="markdownError" class="notice">{{ markdownError }} <button @click="refreshMarkdown">重试</button></div>
-          <pre v-else>{{ markdown }}</pre>
+          <div v-else-if="markdownLoading" class="empty compact" role="status">正在生成 Markdown…</div><pre v-else>{{ markdown }}</pre>
         </section>
       </template>
     </template>

@@ -32,3 +32,14 @@ is incompatible, stop GoPost and restore the verified database backup (including
 removing stale WAL/SHM files only while stopped). On first installation, disable
 GoPost, remove its site file and validate/reload Caddy. Preserve the database.
 Inspect `journalctl -u gopost` and `journalctl -u caddy` for errors.
+
+On ten_m1 the standard Python installation lacks ensurepip. The isolated environment
+was created with `python3 -m venv --without-pip /opt/avecove-gopost/venv` and
+dependencies installed using
+`python3 -m pip --python /opt/avecove-gopost/venv/bin/python install -r backend/requirements.txt`.
+
+Create a consistent, verified manual snapshot with:
+```sh
+sudo python3 /opt/avecove-gopost/current/deploy/backup.py \
+  --source /var/lib/gopost/gopost.sqlite3 --directory /var/backups/gopost
+```
