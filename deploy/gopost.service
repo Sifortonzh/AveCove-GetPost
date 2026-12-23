@@ -1,0 +1,27 @@
+[Unit]
+Description=AveCove GoPost
+After=network.target
+
+[Service]
+Type=simple
+User=gopost
+Group=gopost
+WorkingDirectory=/opt/avecove-gopost/current
+EnvironmentFile=/etc/gopost/gopost.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=GOPOST_DB=/var/lib/gopost/gopost.sqlite3
+Environment=GOPOST_FRONTEND=/opt/avecove-gopost/current/frontend/dist
+ExecStart=/opt/avecove-gopost/venv/bin/uvicorn backend.app:app --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=3
+StateDirectory=gopost
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/gopost
+
+[Install]
+WantedBy=multi-user.target
