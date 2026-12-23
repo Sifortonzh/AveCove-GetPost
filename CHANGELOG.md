@@ -8,3 +8,11 @@
 - 新增统一任务看板、列表、Markdown 视图及授权下载。
 - 支持单用户会话鉴权、来源校验、明暗主题、响应式导航。
 - 新增后端测试、systemd / Caddy 部署配置、中英双语 README。
+
+### Verification and deployment
+
+- 生产部署至 gopost.avecove.com（HTTPS），独立 systemd 服务与 SQLite 数据目录。
+- Caddy 新增独立站点文件，原配置和既有站点响应保持一致。
+- 增加 Markdown 加载/筛选请求顺序处理与 SQLite 在线快照及校验工具。
+- 后端 2 项测试、前端生产构建、浏览器端到端 1 项及线上烟雾测试通过；
+  重启服务与隔离恢复备份验证通过。
