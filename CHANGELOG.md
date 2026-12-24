@@ -16,3 +16,7 @@
 - 增加 Markdown 加载/筛选请求顺序处理与 SQLite 在线快照及校验工具。
 - 后端 2 项测试、前端生产构建、浏览器端到端 1 项及线上烟雾测试通过；
   重启服务与隔离恢复备份验证通过。
+
+## 0.0.2 Connect · candidate
+- Scoped credentials, task API, optimistic versions, idempotency, audit and stdio MCP.
+- Fixed tasks, independent recurring instances, carry-over and measured progress.

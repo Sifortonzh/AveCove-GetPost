@@ -145,3 +145,4 @@ dialog::backdrop{background:#0c11118c;backdrop-filter:blur(3px)}
   .modal{padding:19px;gap:12px}.markdown-panel{padding:14px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.mobile-nav{grid-template-columns:repeat(4,minmax(0,1fr))}

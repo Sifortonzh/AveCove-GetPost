@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Connect from './Connect.vue'
 import Countdown from './Countdown.vue'
 import TaskCard from './TaskCard.vue'
 import { api, nextDay, shanghaiDay, states, subjectLabels } from './types'
@@ -31,12 +32,36 @@ const form = ref<TaskInput>(blank())
 const editorError = ref('')
 const postponeDate = ref('')
 const deleting = ref(false)
-const eventHistory = ref<{ action: string; created_at: string }[]>([])
+const eventHistory = ref<{ actor:string; action: string; created_at: string }[]>([])
 const historyVisible = ref(false)
 const subject = computed(() => subjects.value.find(item => item.code === route.params.code))
 const home = computed(() => route.path === '/')
 const taskPage = computed(() => route.path === '/tasks')
-const todayTasks = computed(() => tasks.value.filter(task => task.scheduled_for === today.value))
+const todayTasks = computed(() => tasks.value.filter(task => task.scheduled_for === today.value || (task.fixed && task.status !== 'done' && task.scheduled_for < today.value)))
+const frequency = ref('once')
+const days = ref('1')
+const interval = ref(2)
+const until = ref('')
+const policy = ref('record')
+const quantity = ref(0)
+const measured = ref(0)
+const unit = ref('')
+const minutes = ref(0)
+const requestKey = ref('')
+async function write(tool:string,data:object) {
+  return api('/v1/'+tool,{method:'POST',headers:{'Idempotency-Key':requestKey.value},body:JSON.stringify(data)})
+}
+async function track(skip=false){
+  const t=editing.value
+  if(!t)return
+  busy.value=true
+  try{
+    await write(skip?'skip_task':'record_task_progress',{id:t.id,version:t.version,actual:measured.value,minutes:minutes.value})
+    dialog.value?.close()
+    await refresh()
+  }catch(e){editorError.value=message(e)}
+  finally{busy.value=false}
+}
 const todayDone = computed(() => todayTasks.value.filter(task => task.status === 'done').length)
 const todayMinutes = computed(() => todayTasks.value.reduce((sum, task) => sum + task.estimated_minutes, 0))
 const todayRemaining = computed(() => todayTasks.value.filter(task => task.status !== 'done').reduce((sum, task) => sum + task.estimated_minutes, 0))
@@ -81,7 +106,7 @@ function applyTheme() {
 watch(theme, applyTheme, { immediate: true })
 onMounted(() => {
   void init()
-  dayTimer = window.setInterval(() => { today.value = shanghaiDay() }, 15000)
+  dayTimer = window.setInterval(() => { if(today.value!==shanghaiDay()){ today.value=shanghaiDay(); void refresh() } }, 15000)
 })
 onUnmounted(() => clearInterval(dayTimer))
 watch([view, filter], () => { if (view.value === 'markdown' && authenticated.value) void refreshMarkdown() })
@@ -105,6 +130,13 @@ async function logout() {
 }
 function openEditor(task?: Task, code?: SubjectCode) {
   if (!authenticated.value) { openLogin(); return }
+  requestKey.value=crypto.randomUUID()
+  frequency.value=task?.fixed?'fixed':'once'
+  quantity.value=task?.target||0
+  measured.value=task?.actual||0
+  unit.value=task?.unit||''
+  minutes.value=task?.minutes||0
+  until.value=''
   editing.value = task || null
   form.value = task ? inputOf(task) : blank(code || subject.value?.code || filter.value || '306')
   postponeDate.value = nextDay(task && task.scheduled_for > today.value ? task.scheduled_for : today.value)
@@ -119,7 +151,14 @@ async function save() {
   editorError.value = ''
   try {
     const task = editing.value
-    await api(task ? '/tasks/' + task.id : '/tasks', { method: task ? 'PATCH' : 'POST', body: JSON.stringify(task ? { ...form.value, version: task.version } : form.value) })
+    const input={...form.value,fixed:frequency.value==='fixed',target:quantity.value,unit:unit.value}
+    if(task) {
+      await api('/tasks/'+task.id,{method:'PATCH',body:JSON.stringify({...input,version:task.version})})
+    }else if(['once','fixed'].includes(frequency.value)){
+      await write('create_tasks',{tasks:[input]})
+    }else{
+      await write('create_recurring_task',{task:input,frequency:frequency.value,days:days.value.split(',').map(Number),interval:interval.value,end:until.value||null,policy:policy.value})
+    }
     dialog.value?.close()
     await refresh()
   } catch (e) { editorError.value = message(e); await refresh().catch(() => {}) }
@@ -189,7 +228,8 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
       <nav class="desktop-nav" aria-label="主导航">
         <RouterLink to="/" :class="{ active: home }">工作台</RouterLink>
         <RouterLink to="/tasks" :class="{ active: taskPage }">任务</RouterLink>
-        <RouterLink to="/subjects" :class="{ active: !home && !taskPage }">学科</RouterLink>
+        <RouterLink to="/subjects" :class="{ active: route.path.startsWith('/subjects') }">学科</RouterLink>
+      <RouterLink to="/connect">连接</RouterLink>
       </nav>
       <div class="header-actions">
         <button class="icon-button" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="theme = theme === 'dark' ? 'light' : 'dark'">{{ theme === 'dark' ? '☀' : '☾' }}</button>
@@ -201,6 +241,9 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
   <main class="workspace">
     <div v-if="error && !loginDialog?.open" class="notice" role="alert">{{ error }} <button class="text-button" @click="init">重试</button></div>
     <div v-if="loading" class="empty">正在加载工作台…</div>
+    <template v-else-if="route.path==='/connect'">
+      <Connect v-if="authenticated"/><button v-else class="button primary" @click="openLogin">登录工作台</button>
+    </template>
     <template v-else-if="home">
       <Countdown v-if="target" :target="target" />
       <section class="home-section">
@@ -273,7 +316,8 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
   <nav class="mobile-nav" aria-label="移动端主导航">
     <RouterLink to="/" :class="{active: home}"><span>⌂</span>工作台</RouterLink>
     <RouterLink to="/tasks" :class="{active: taskPage}"><span>☷</span>任务</RouterLink>
-    <RouterLink to="/subjects" :class="{active: !home && !taskPage}"><span>▤</span>学科</RouterLink>
+    <RouterLink to="/subjects" :class="{active: route.path.startsWith('/subjects')}"><span>▤</span>学科</RouterLink>
+    <RouterLink to="/connect"><span>⚙</span>连接</RouterLink>
   </nav>
 
   <dialog ref="loginDialog"><form @submit.prevent="login" class="modal"><div class="section-heading"><h2>登录 GoPost</h2><button type="button" class="icon-button" aria-label="关闭" @click="loginDialog?.close()">×</button></div><label>访问密码<input type="password" v-model="password" required autocomplete="current-password" autofocus /></label><p v-if="error" class="notice" role="alert">{{ error }}</p><button :disabled="busy" class="button primary" type="submit">{{ busy ? '登录中…' : '登录' }}</button></form></dialog>
@@ -284,6 +328,22 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
     <div class="form-grid"><label>学科<select v-model="form.subject_code"><option v-for="item in subjects" :key="item.code" :value="item.code">{{ item.label }}</option></select></label><label>优先级<select v-model="form.priority"><option v-for="priority in ['P0','P1','P2','P3']" :key="priority">{{ priority }}</option></select></label></div>
     <div class="form-grid"><label>预计耗时（分钟）<input v-model.number="form.estimated_minutes" type="number" min="0" max="1440" required /></label><label>计划日期<input type="date" v-model="form.scheduled_for" required /></label></div>
     <label>状态<select v-model="form.status"><option v-for="state in states" :key="state.key" :value="state.key">{{ state.label }}</option></select></label>
+    <label v-if="!editing">任务类型<select v-model="frequency"><option value="once">普通</option><option value="fixed">固定</option><option value="daily">每日</option><option value="weekly">每周</option><option value="monthly">每月</option><option value="interval">间隔</option></select></label>
+    <template v-if="!['once','fixed'].includes(frequency)">
+      <label v-if="['weekly','monthly'].includes(frequency)">日期（英文逗号分隔，周一为 1）<input v-model="days"/></label>
+      <label v-if="frequency==='interval'">每隔几天<input type="number" v-model.number="interval" min="1" max="365"/></label>
+      <label>结束日期（留空长期）<input type="date" v-model="until"/></label>
+      <label>未完成处理<select v-model="policy"><option value="record">保留记录</option><option value="carry">余量累计</option><option value="ai">待 AI 调整</option></select></label>
+    </template>
+    <div class="form-grid"><label>目标数量<input type="number" min="0" v-model.number="quantity"/></label><label>单位<input v-model="unit" maxlength="20"/></label></div>
+    <template v-if="editing">
+      <p>来源 · {{editing.origin}} {{editing.rule_id?'循环实例':''}}</p>
+      <template v-if="editing.status!=='done'">
+        <div class="form-grid"><label>已完成数量<input type="number" min="0" v-model.number="measured"/></label><label>实际分钟<input type="number" min="0" max="1440" v-model.number="minutes"/></label></div>
+        <button type="button" class="button secondary" :disabled="busy" @click="track()">单独记录进度</button>
+        <button v-if="editing.rule_id" type="button" class="text-button" @click="track(true)">跳过本次</button>
+      </template>
+    </template>
     <label>任务备注（Markdown）<textarea v-model="form.description_md" rows="3" maxlength="20000" placeholder="知识点、要求或参考资料"></textarea></label>
     <p v-if="editorError" class="notice" role="alert">{{ editorError }}</p>
     <button class="button primary" :disabled="busy" type="submit">{{ busy ? '保存中…' : '保存任务' }}</button>
@@ -291,7 +351,7 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
       <div class="task-actions" v-if="editing.status !== 'done'"><label>延期至<input type="date" v-model="postponeDate" /></label><button class="button secondary" type="button" :disabled="busy" @click="act('postpone')">延期</button></div>
       <div class="task-actions"><button class="text-button" type="button" @click="history">操作记录</button><button class="text-button danger" type="button" @click="deleting = !deleting">删除任务</button></div>
       <div class="notice" v-if="deleting"><p>删除这项任务？操作记录会保留。</p><button class="button danger-button" :disabled="busy" type="button" @click="act('delete')">确认删除</button></div>
-      <ul v-if="historyVisible" class="event-list"><li v-for="event in eventHistory" :key="event.created_at">{{ actionLabels[event.action] || event.action }} · {{ new Date(event.created_at).toLocaleString('zh-CN', { timeZone:'Asia/Shanghai' }) }}</li></ul>
+      <ul v-if="historyVisible" class="event-list"><li v-for="event in eventHistory" :key="event.created_at">{{event.actor}} · {{ actionLabels[event.action] || event.action }} · {{ new Date(event.created_at).toLocaleString('zh-CN', { timeZone:'Asia/Shanghai' }) }}</li></ul>
     </template>
   </form></dialog>
 </template>

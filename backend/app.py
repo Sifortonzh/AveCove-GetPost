@@ -66,6 +66,9 @@ class TaskFields(BaseModel):
 
 
 class TaskPatch(TaskFields):
+    fixed: bool = False
+    target: int = Field(0, ge=0, le=1000000)
+    unit: str = Field("", max_length=20)
     version: int = Field(ge=1)
 
 
@@ -91,9 +94,10 @@ def create_app(db_path=None, password_hash=None, secure_cookie=None, origin=None
         if not password_hash:
             raise RuntimeError("GOPOST_PASSWORD_HASH is required")
         migrate(path)
+        sync()
         yield
 
-    app = FastAPI(title="AveCove GoPost", version="0.0.1", lifespan=lifespan,
+    app = FastAPI(title="AveCove GoPost", version="0.0.2", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     def csrf(request: Request):
@@ -127,7 +131,7 @@ def create_app(db_path=None, password_hash=None, secure_cookie=None, origin=None
     def health():
         with transaction(path) as db:
             db.execute("SELECT 1").fetchone()
-        return {"status": "ok", "version": "0.0.1"}
+        return {"status": "ok", "version": "0.0.2"}
 
     @app.get("/api/config/public")
     def config():
@@ -178,14 +182,14 @@ def create_app(db_path=None, password_hash=None, secure_cookie=None, origin=None
             raise HTTPException(404, "任务不存在")
         return dict(row)
 
-    def event(db, action, before, after):
+    def event(db, action, before, after, actor="user"):
         db.execute("INSERT INTO task_events VALUES (?,?,?,?,?,?,?)", (
-            str(uuid4()), after["id"], "user", action,
+            str(uuid4()), after["id"], actor, action,
             json.dumps(before, ensure_ascii=False) if before else None,
             json.dumps(after, ensure_ascii=False), now(),
         ))
 
-    def change(db, task_id, version, changes, action):
+    def change(db, task_id, version, changes, action, actor="user"):
         before = get_task(db, task_id)
         if before["version"] != version:
             raise HTTPException(409, "任务已更新，请刷新后重试")
@@ -193,11 +197,19 @@ def create_app(db_path=None, password_hash=None, secure_cookie=None, origin=None
         sql = ", ".join(f"{key}=?" for key in changes)
         db.execute(f"UPDATE tasks SET {sql} WHERE id=?", (*changes.values(), task_id))
         after = dict(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
-        event(db, action, before, after)
+        event(db, action, before, after, actor)
         return after
 
+    from .connect import register
+    sync = register(app, path, require_session, csrf, TaskFields, change, get_task, event, now, today)
+
+    @app.get("/api/schema", dependencies=[Depends(require_session)])
+    def schema():
+        return app.openapi()
+
     def list_tasks(db, status=None, subject=None, scheduled=None):
-        sql = "SELECT * FROM tasks WHERE deleted_at IS NULL"
+        sync()
+        sql = "SELECT * FROM tasks WHERE deleted_at IS NULL AND skipped=0"
         args = []
         for field, value in (("status", status), ("subject_code", subject), ("scheduled_for", scheduled)):
             if value is not None:
@@ -224,9 +236,11 @@ def create_app(db_path=None, password_hash=None, secure_cookie=None, origin=None
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_session), Depends(csrf)])
     def edit_task(task_id: str, payload: TaskPatch):
-        changes = payload.model_dump(mode="json", exclude={"version"})
+        changes = payload.model_dump(mode="json", exclude={"version"} | ({"fixed","target","unit"} - payload.model_fields_set))
         with transaction(path, write=True) as db:
             before = get_task(db, task_id)
+            if payload.status == "done" and before["status"] != "done" and before["target"]:
+                changes["actual"] = changes.get("target", before["target"])
             changes["completed_at"] = (before["completed_at"] or now()) if payload.status == "done" else None
             return change(db, task_id, payload.version, changes, "complete" if payload.status == "done" and before["status"] != "done" else "update")
 

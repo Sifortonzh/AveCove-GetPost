@@ -9,7 +9,8 @@ def to_markdown(tasks):
                 continue
             title = " ".join(task["title"].splitlines())
             checked = "x" if state == "done" else " "
-            lines.append(f"- [{checked}] {title} · {labels[task['subject_code']]} · {task['priority']} · {task['estimated_minutes']} 分钟 · {task['scheduled_for']}")
+            progress = f" · {task['actual']}/{task['target']}{task['unit']}" if task.get("target") else ""
+            lines.append(f"- [{checked}] {title}{progress} · {labels[task['subject_code']]} · {task['priority']} · {task['estimated_minutes']} 分钟 · {task['scheduled_for']}")
             if task["description_md"]:
                 lines.extend(["", *("  " + line for line in task["description_md"].splitlines()), ""])
         lines.append("")

@@ -6,6 +6,7 @@ import './style.css'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: "/connect", component: App },
     { path: '/', component: App },
     { path: '/tasks', component: App },
     { path: '/subjects', component: App },

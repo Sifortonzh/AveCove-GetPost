@@ -7,6 +7,7 @@ export type TaskInput = {
   estimated_minutes: number; scheduled_for: string; status: Status
 }
 export type Task = TaskInput & {
+  fixed:boolean; target:number; actual:number; unit:string; minutes:number; rule_id:string|null; needs_review:boolean;
   id: string; version: number; created_at: string; updated_at: string
   origin: string; completed_at: string | null; postpone_count: number
 }
