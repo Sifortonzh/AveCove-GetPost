@@ -7,6 +7,8 @@ import TaskCard from './TaskCard.vue'
 import { api, nextDay, shanghaiDay, states, subjectLabels } from './types'
 import type { Subject, SubjectCode, Task, TaskInput } from './types'
 
+import {defineAsyncComponent} from 'vue'
+const Memory=defineAsyncComponent(()=>import('./Memory.vue'))
 const route = useRoute()
 const router = useRouter()
 const target = ref('')
@@ -229,7 +231,7 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
         <RouterLink to="/" :class="{ active: home }">工作台</RouterLink>
         <RouterLink to="/tasks" :class="{ active: taskPage }">任务</RouterLink>
         <RouterLink to="/subjects" :class="{ active: route.path.startsWith('/subjects') }">学科</RouterLink>
-      <RouterLink to="/connect">连接</RouterLink>
+      <RouterLink to="/notes">笔记</RouterLink><RouterLink to="/connect">连接</RouterLink>
       </nav>
       <div class="header-actions">
         <button class="icon-button" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="theme = theme === 'dark' ? 'light' : 'dark'">{{ theme === 'dark' ? '☀' : '☾' }}</button>
@@ -241,6 +243,9 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
   <main class="workspace">
     <div v-if="error && !loginDialog?.open" class="notice" role="alert">{{ error }} <button class="text-button" @click="init">重试</button></div>
     <div v-if="loading" class="empty">正在加载工作台…</div>
+    <template v-else-if="route.path==='/notes'">
+      <Memory v-if="authenticated" :tasks="tasks" @changed="refresh"/><button v-else class="button primary" @click="openLogin">登录工作台</button>
+    </template>
     <template v-else-if="route.path==='/connect'">
       <Connect v-if="authenticated"/><button v-else class="button primary" @click="openLogin">登录工作台</button>
     </template>
@@ -317,7 +322,7 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
     <RouterLink to="/" :class="{active: home}"><span>⌂</span>工作台</RouterLink>
     <RouterLink to="/tasks" :class="{active: taskPage}"><span>☷</span>任务</RouterLink>
     <RouterLink to="/subjects" :class="{active: route.path.startsWith('/subjects')}"><span>▤</span>学科</RouterLink>
-    <RouterLink to="/connect"><span>⚙</span>连接</RouterLink>
+    <RouterLink to="/notes">笔记</RouterLink><RouterLink to="/connect"><span>⚙</span>连接</RouterLink>
   </nav>
 
   <dialog ref="loginDialog"><form @submit.prevent="login" class="modal"><div class="section-heading"><h2>登录 GoPost</h2><button type="button" class="icon-button" aria-label="关闭" @click="loginDialog?.close()">×</button></div><label>访问密码<input type="password" v-model="password" required autocomplete="current-password" autofocus /></label><p v-if="error" class="notice" role="alert">{{ error }}</p><button :disabled="busy" class="button primary" type="submit">{{ busy ? '登录中…' : '登录' }}</button></form></dialog>
@@ -337,7 +342,7 @@ const actionLabels: Record<string, string> = { create: '创建', update: '编辑
     </template>
     <div class="form-grid"><label>目标数量<input type="number" min="0" v-model.number="quantity"/></label><label>单位<input v-model="unit" maxlength="20"/></label></div>
     <template v-if="editing">
-      <p>来源 · {{editing.origin}} {{editing.rule_id?'循环实例':''}}</p>
+      <RouterLink class="text-button" @click="dialog?.close()" :to="{path:'/notes',query:{task:editing.id}}">关联笔记</RouterLink><p>来源 · {{editing.origin}} {{editing.rule_id?'循环实例':''}}</p>
       <template v-if="editing.status!=='done'">
         <div class="form-grid"><label>已完成数量<input type="number" min="0" v-model.number="measured"/></label><label>实际分钟<input type="number" min="0" max="1440" v-model.number="minutes"/></label></div>
         <button type="button" class="button secondary" :disabled="busy" @click="track()">单独记录进度</button>

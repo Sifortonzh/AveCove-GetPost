@@ -42,16 +42,22 @@ def call(name, params, key=None):
         raise ValueError(f"GoPost {exc.code}: {exc.read(512).decode(errors='replace')}") from None
 
 
+MEMOS = ["search_memos","get_memo","get_task_memos","create_memo","update_memo","link_memo_to_task"]
+READ += MEMOS[:3]
+WRITE += MEMOS[3:]
+
+
 def register(name):
+    endpoint = ("memory/" if name in MEMOS else "") + name
     if name in READ:
         def read(filters: dict | None = None):
-            return call(name, filters or {})
+            return call(endpoint, filters or {})
         server.tool(name=name, description="Read "+name+". Optional filters: start/end YYYY-MM-DD, subject 306/201/101, priority P0-P3, status todo/doing/done.")(read)
     else:
         def write(payload: dict, idempotency_key: str):
             if not idempotency_key:
                 raise ValueError("Missing idempotency key")
-            return call(name, payload, idempotency_key)
+            return call(endpoint, payload, idempotency_key)
         server.tool(name=name, description=name + ". Include reason. Use same key on retries. Updates require id/version. Complete only after explicit user feedback with confirmed=true.")(write)
 
 

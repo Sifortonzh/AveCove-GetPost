@@ -53,3 +53,14 @@ reason and result. Supply reason in the JSON body.
   update_recurring_task also requires id/version. Changes apply to ungenerated
   instances. API dates use Shanghai time. MCP write arguments are payload and
   idempotency_key. Read arguments use filters.
+
+## Memory preview
+Configure GOPOST_MEMOS_API (HTTPS API root ending /api or /api/v1 as appropriate)
+and GOPOST_MEMOS_TOKEN in the private service environment. Restart GoPost.
+Test /notes before enabling notes scope on a new token. Do not grant access to
+unrelated notebooks. Memos credentials remain on the service host. GET
+/api/v1/memory/search_memos accepts page, q, tag. get_memo requires name,
+get_task_memos requires task_id. POST create_memo (content and optional task_id),
+update_memo (name, updateTime, content, append by default), link_memo_to_task
+(name, task_id, optional unlink). Uncertain writes require checking remote state
+before another attempt. No remote delete or background sync. Tested with fixtures only.

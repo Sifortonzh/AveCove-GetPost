@@ -20,3 +20,7 @@
 ## 0.0.2 Connect · candidate
 - Scoped credentials, task API, optimistic versions, idempotency, audit and stdio MCP.
 - Fixed tasks, independent recurring instances, carry-over and measured progress.
+
+## 0.0.3 Memory · preview
+- Added inbox conversion, Markdown preview, private notes adapter, links, reports and six MCP tools.
+- Live Memos verification pending endpoint and authorization.

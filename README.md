@@ -39,3 +39,5 @@ The public repository contains no production credentials, private tasks or datab
 For the browser smoke test, start the local backend on a fresh disposable database
 with password `test-only-password` (or set `GOPOST_TEST_PASSWORD`), then run
 `cd frontend && npx playwright install chromium && npx playwright test`.
+
+[Agent setup](integrations/README.md) · Connect and Memory preview. See [validation](STATUS.md).

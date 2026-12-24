@@ -98,3 +98,10 @@ PATCH / DELETE / postpone 请求通过 JSON version 做乐观并发校验；软�
 新增 /api/login、/api/logout、/api/session、DELETE /api/tasks/{id}、
 POST /api/tasks/{id}/postpone。后端直接托管前端构建结果并支持 SPA 内页刷新。
 详见 [部署说明](deploy/README.md)。规划中的其他实体和 Agent 权限尚未实现。
+
+## Connect / Memory
+Session + CSRF and per-client Bearer grants converge on the SQLite task service.
+Successful writes and receipts commit together under BEGIN IMMEDIATE. Recurrence
+uses a Shanghai date cursor and unique per-rule occurrence. MCP stdio calls HTTPS.
+Memory uses a separate remote adapter, local references and pending write markers.
+No external service gets SQL access. See integrations/README.md.

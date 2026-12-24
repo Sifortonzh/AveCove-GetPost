@@ -176,7 +176,11 @@ def register(app, path, session, csrf, fields, change, get, event, now, today):
             check(isinstance(items, list) and 1 <= len(items) <= 100, "一次提交 1–100 项")
             tasks = [Task.model_validate(item) for item in items]
             check(all(t.status != "done" for t in tasks), "新增时不能代为完成")
-            return [insert(db, t.model_dump(mode="json"), actor) for t in tasks]
+            rows = [insert(db, t.model_dump(mode="json"), actor) for t in tasks]
+            if data.get("inbox_id"):
+                check(db.execute("UPDATE inbox SET task_id=? WHERE id=? AND task_id IS NULL",
+                                 (rows[0]["id"],data["inbox_id"])).rowcount,"收件箱记录不存在或已处理",409)
+            return rows
         if tool in ("create_recurring_task", "update_recurring_task"):
             rule = Rule.model_validate(data)
             check(rule.task.status == "todo" and not rule.task.fixed, "循环模板须为普通待办")
@@ -251,4 +255,6 @@ def register(app, path, session, csrf, fields, change, get, event, now, today):
                        (agent, key, digest, tool, reason, json.dumps(result), now()))
             return result
 
+    from .memory import mount
+    mount(app, path, identity, authorize, now, insert, Task, summary)
     return sync

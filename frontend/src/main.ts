@@ -7,6 +7,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/connect", component: App },
+    { path: "/notes", component: App },
     { path: '/', component: App },
     { path: '/tasks', component: App },
     { path: '/subjects', component: App },

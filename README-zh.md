@@ -19,3 +19,5 @@ v0.0.1 Foundation 提供秒级考研倒计时、今日工作台、政治（101�
 [English README](README.md)。后端测试：`.venv/bin/python -m pytest -q`。
 
 请勿提交生产凭据、私人任务或数据库备份。
+
+[连接指南](integrations/README.md) · [Connect 与 Memory 验收记录](STATUS.md)
