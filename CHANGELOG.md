@@ -24,3 +24,8 @@
 ## 0.0.3 Memory · preview
 - Added inbox conversion, Markdown preview, private notes adapter, links, reports and six MCP tools.
 - Live Memos verification pending endpoint and authorization.
+
+## 0.0.3 · Memory
+- Verified live Memos v0.30.0 private note creation, search, append, linking and reports.
+- Restrict results to the authorized account. Check content revision even when
+  the remote timestamp stays unchanged. Clients must re-read before editing.

@@ -72,7 +72,7 @@ async function save(tool:string,extra:Record<string,unknown>={}){
       data={content:text.value+(category.value?'\n\n#GoPost/'+category.value:''),task_id:task.value||undefined,inbox_id:source.value||undefined}
     }else if(tool==='update_memo'){
       if(!confirm('使用当前编辑内容替换这条笔记？'))return
-      data={...data,name:selected.value.name,updateTime:selected.value.updateTime,replace:true}
+      data={...data,name:selected.value.name,updateTime:selected.value.updateTime,revision:selected.value.revision,replace:true}
     }else if(tool==='archive_report'){
       data={...data,start:start.value,end:end.value,kind:kind.value}
     }

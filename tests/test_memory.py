@@ -15,14 +15,15 @@ def test_memory(tmp_path,monkeypatch):
         added=c.post("/api/v1/create_tasks",headers={**HEADERS,"Idempotency-Key":"convert"},json={"tasks":[PAYLOAD],"inbox_id":source}).json()
         uid=added[0]["id"]
         assert c.get(root+"inbox").json()[0]["task_id"]==uid
+        monkeypatch.setattr(memory,"owner",lambda:"users/self")
         calls=[]
         def fake(method,suffix="",**options):
             calls.append(method)
-            memo=dict(content="test #GoPost/306",name="memos/one",updateTime="t",visibility="PRIVATE")
+            memo=dict(creator="users/self",content="test #GoPost/306",name="memos/one",updateTime="t",visibility="PRIVATE")
             if method=="POST":
                 assert options["json"]["visibility"]=="PRIVATE"
             if method=="GET" and not suffix:
-                return dict(memos=[memo,dict(content="unrelated")])
+                return dict(memos=[memo,dict(content="unrelated"),dict(creator="users/other",content="private #GoPost/306")])
             return memo
         monkeypatch.setattr(memory,"remote",fake)
         assert len(c.get(root+"search_memos").json()["items"])==1
@@ -33,6 +34,8 @@ def test_memory(tmp_path,monkeypatch):
         assert c.get(root+"get_task_memos?task_id="+uid).json()==["memos/one"]
         edit=dict(content="new",name="memos/one",updateTime="old")
         assert write("update_memo",edit,"stale").status_code==409
-        assert write("update_memo",dict(edit,updateTime="t"),"patch").status_code==200
+        fresh=c.get(root+"get_memo",params={"name":"memos/one"}).json()
+        assert write("update_memo",dict(edit,updateTime="t",revision="old"),"collision").status_code==409
+        assert write("update_memo",dict(edit,updateTime="t",revision=fresh["revision"]),"patch").status_code==200
         assert write("archive_report",dict(content="review",start="2026-01-01",end="2026-12-31"),"report").status_code==200
         assert len(c.get(root+"reports").json())==1

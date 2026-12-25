@@ -64,3 +64,9 @@ get_task_memos requires task_id. POST create_memo (content and optional task_id)
 update_memo (name, updateTime, content, append by default), link_memo_to_task
 (name, task_id, optional unlink). Uncertain writes require checking remote state
 before another attempt. No remote delete or background sync. Tested with fixtures only.
+
+### Live integration
+Use the authenticated API root including the version prefix. Check auth/me
+before enabling the integration. Only the token owner's GoPost-tagged memos
+are returned. For update_memo pass both revision and updateTime from get_memo.
+Read again on 409. The preflight check is not an atomic remote compare-and-swap.

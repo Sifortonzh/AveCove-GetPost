@@ -16,18 +16,33 @@ def require(value, detail, code=422):
         raise HTTPException(code, detail)
 
 
-def remote(method, suffix="", **options):
+def request_api(method, resource, **options):
     url = os.getenv("GOPOST_MEMOS_API", "").rstrip("/")
     token = os.getenv("GOPOST_MEMOS_TOKEN")
     require(url.startswith("https://") and token, "Memos 未配置，请提供 HTTPS API 根地址与授权", 503)
     try:
-        res = httpx.request(method, url+"/memos"+suffix, headers={"Authorization":"Bearer "+token},
+        res = httpx.request(method, url+resource, headers={"Authorization":"Bearer "+token},
                             timeout=6, follow_redirects=False, **options)
         res.raise_for_status()
         return res.json()
     except (httpx.HTTPError, ValueError) as exc:
         code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 502
         raise HTTPException(502, f"Memos 请求失败 ({code})，请检查连接或授权") from None
+
+
+def remote(method, suffix="", **options):
+    return request_api(method, "/memos"+suffix, **options)
+
+
+def owner():
+    uid = request_api("GET", "/auth/me").get("user", {}).get("name")
+    require(uid and uid.startswith("users/"), "无法确认 Memos 账号", 502)
+    return uid
+
+
+def revision(item):
+    # Some Memos deployments preserve updateTime across content-only patches.
+    return hashlib.sha256(item["content"].encode()).hexdigest()
 
 
 def managed(memo):
@@ -37,7 +52,8 @@ def managed(memo):
 def note(name):
     require(isinstance(name,str) and re.fullmatch(r"memos/[\w-]+", name), "笔记 ID 无效")
     item = remote("GET", "/"+name.split("/")[1])
-    require(managed(item), "仅允许访问 GoPost 笔记", 403)
+    require(managed(item) and item.get("creator") == owner(), "仅允许访问本账号的 GoPost 笔记", 403)
+    item["revision"] = revision(item)
     return item
 
 
@@ -56,7 +72,8 @@ def mount(app, path, identity, authorize, now, insert, Task, summary):
             if page:
                 params["pageToken"] = page
             data = remote("GET", params=params)
-            items = [m for m in data.get("memos",[]) if managed(m) and q.casefold() in m["content"].casefold()
+            uid = owner()
+            items = [m for m in data.get("memos",[]) if m.get("creator")==uid and managed(m) and q.casefold() in m["content"].casefold()
                      and (not tag or "#GoPost/"+tag in m["content"])]
             return {"items":items,"next":data.get("nextPageToken",""),"synced":now()}
         with transaction(path) as db:
@@ -124,6 +141,7 @@ def mount(app, path, identity, authorize, now, insert, Task, summary):
         if tool == "update_memo":
             current = note(name)
             require(current.get("updateTime") and current["updateTime"] == data.get("updateTime"),"远端已修改，请重新读取",409)
+            require(current["revision"] == data.get("revision"), "笔记正文已变化，请重新读取", 409)
             require(current.get("visibility")=="PRIVATE","仅支持私有笔记",403)
             if data.get("replace") is not True:
                 content = current["content"]+"\n\n"+content
@@ -137,7 +155,7 @@ def mount(app, path, identity, authorize, now, insert, Task, summary):
             saved = remote("POST",json=body)
         name = saved.get("name")
         require(isinstance(name,str) and re.fullmatch(r"memos/[\w-]+",name),"远端返回格式异常",502)
-        result = {"name":name,"updateTime":saved.get("updateTime")}
+        result = {"name":name,"updateTime":saved.get("updateTime"),"revision":revision(saved)}
         with transaction(path,write=True) as db:
             if task:
                 db.execute("INSERT OR IGNORE INTO memo_links VALUES (?,?)",(task,name))
