@@ -43,3 +43,9 @@ Create a consistent, verified manual snapshot with:
 sudo python3 /opt/avecove-gopost/current/deploy/backup.py \
   --source /var/lib/gopost/gopost.sqlite3 --directory /var/backups/gopost
 ```
+
+## Memos
+Set GOPOST_MEMOS_API and GOPOST_MEMOS_TOKEN in the root-only service
+environment file (0600), then restart GoPost. For v0.30.0 use the HTTPS
+root ending in /api/v1. Verify /notes with an authenticated browser.
+Grant notes separately to each approved client and revoke obsolete grants.
